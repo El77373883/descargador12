@@ -29,6 +29,9 @@
   #result { display:none; margin-top:20px; padding-top:20px; border-top:1px solid var(--line); }
   audio { width:100%; margin-bottom:12px; }
   a.dl { display:block; text-align:center; background:var(--ok); color:#06140e; font-weight:700; text-decoration:none; padding:12px; border-radius:10px; }
+  .or { text-align:center; color:var(--muted); font-size:.85rem; margin:16px 0 10px; }
+  input[type=url] { flex:3; min-width:0; font:inherit; border-radius:10px; padding:12px 14px; border:1px solid var(--line); background:#11141a; color:var(--txt); }
+  button.sec { background:#2a2f3a; flex:1; }
   footer { margin-top:20px; font-size:.78rem; color:var(--muted); text-align:center; }
 </style>
 </head>
@@ -42,6 +45,11 @@
     <span>MP4, WebM, MOV, MKV…</span>
     <input type="file" id="file" accept="video/*,audio/*" hidden>
   </label>
+  <div class="or">— o pega un enlace —</div>
+  <div class="row" style="margin-top:0">
+    <input type="url" id="url" placeholder="https://…/video.mp4" autocomplete="off">
+    <button id="loadUrl" class="sec">Cargar</button>
+  </div>
   <div id="fileName"></div>
 
   <div class="row">
@@ -91,6 +99,59 @@ function progress(p, msg) {
 }
 
 const tick = () => new Promise(r => setTimeout(r, 0));
+
+// Convierte enlaces para compartir a enlaces de descarga directa cuando se puede
+function directUrl(u) {
+  const url = new URL(u);
+  if (/(^|\.)dropbox\.com$/.test(url.hostname)) {
+    url.hostname = 'dl.dropboxusercontent.com';
+    url.searchParams.delete('dl');
+  }
+  return url.toString();
+}
+
+const BLOCKED = /(youtube\.com|youtu\.be|tiktok\.com|instagram\.com|facebook\.com|fb\.watch|twitter\.com|x\.com|spotify\.com|drive\.google\.com)/i;
+
+async function loadFromUrl() {
+  const raw = $('url').value.trim();
+  if (!raw) return;
+  let u;
+  try { u = directUrl(raw); } catch { $('status').textContent = '❌ El enlace no es válido.'; return; }
+  if (BLOCKED.test(u)) {
+    $('status').textContent = '❌ Los enlaces de YouTube, TikTok, Instagram, redes sociales o Google Drive no se pueden convertir aquí. Usa un enlace directo a un archivo de video.';
+    return;
+  }
+  $('loadUrl').disabled = $('go').disabled = true;
+  $('result').style.display = 'none';
+  try {
+    progress(0.02, 'Descargando video…');
+    const res = await fetch(u);
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const total = +res.headers.get('content-length') || 0;
+    const reader = res.body.getReader();
+    const chunks = []; let got = 0;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value); got += value.length;
+      progress(total ? got / total : 0.5, 'Descargando… ' + (got / 1048576).toFixed(1) + ' MB' + (total ? ' de ' + (total / 1048576).toFixed(1) + ' MB' : ''));
+    }
+    let name = decodeURIComponent(new URL(u).pathname.split('/').pop() || '') || 'video';
+    if (!/\.[a-z0-9]{2,4}$/i.test(name)) name += '.mp4';
+    pick(new File(chunks, name, { type: res.headers.get('content-type') || 'video/mp4' }));
+    $('bar').style.display = 'none';
+    $('status').textContent = '✅ Video cargado. Ahora toca "Convertir".';
+  } catch (err) {
+    console.error(err);
+    $('bar').style.display = 'none';
+    $('status').textContent = '❌ No se pudo descargar. El sitio no permite descargas desde otras páginas, o el enlace no es directo a un video.';
+  } finally {
+    $('loadUrl').disabled = false;
+    $('go').disabled = !file;
+  }
+}
+$('loadUrl').addEventListener('click', loadFromUrl);
+$('url').addEventListener('keydown', e => { if (e.key === 'Enter') loadFromUrl(); });
 
 function toInt16(f32) {
   const out = new Int16Array(f32.length);
