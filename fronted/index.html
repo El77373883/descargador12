@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Video a MP3</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 520px; margin: 60px auto; padding: 20px; }
+    h1 { font-size: 1.4rem; }
+    input { width: 100%; padding: 10px; margin: 12px 0; box-sizing: border-box; }
+    button { width: 100%; padding: 10px; background: #2563eb; color: #fff; border: none; cursor: pointer; }
+    button:disabled { background: #94a3b8; }
+    #status { margin-top: 16px; padding: 12px; background: #f1f5f9; border-radius: 6px; display: none; }
+    a { color: #2563eb; }
+  </style>
+</head>
+<body>
+  <h1>Convertir Video a MP3</h1>
+  <p style="font-size:13px;color:#666;">Solo para contenido propio o con licencia libre.</p>
+  <input type="url" id="url" placeholder="Pega el enlace del video">
+  <button id="btn" onclick="convertir()">Convertir a MP3</button>
+  <div id="status"></div>
+
+  <script>
+    // ⚠️ Reemplaza esto con la dirección de tu servicio en Render
+    const BACKEND = 'https://tu-servicio.onrender.com';
+
+    async function convertir() {
+      const url = document.getElementById('url').value.trim();
+      const btn = document.getElementById('btn');
+      const status = document.getElementById('status');
+
+      if (!url) return;
+
+      btn.disabled = true;
+      btn.textContent = 'Procesando...';
+      status.style.display = 'block';
+      status.innerHTML = 'Descargando y convirtiendo, puede tardar unos segundos...';
+
+      try {
+        const res = await fetch(BACKEND + '/convertir', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ url })
+        });
+        const data = await res.json();
+
+        if (data.ok) {
+          status.innerHTML = `<a href="${BACKEND}${data.file}" download>✅ Haz clic para descargar MP3</a>`;
+        } else {
+          status.textContent = '❌ ' + (data.error || 'Error desconocido');
+        }
+      } catch (e) {
+        status.textContent = '❌ No se pudo conectar al servidor';
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Convertir a MP3';
+      }
+    }
+  </script>
+</body>
+</html>
